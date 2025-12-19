@@ -6,10 +6,12 @@ function App() {
   const [screen, setScreen] = useState('list');
   const [notes, setNotes] = useState([]);
   const [selectedNote, setSelectedNote] = useState(null);
+  const [editingNote, setEditingNote] = useState(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [networkError, setNetworkError] = useState(false);
 
   useEffect(() => {
     fetch('https://jsonplaceholder.typicode.com/posts?_limit=3')
@@ -23,10 +25,12 @@ function App() {
           location: null
         }));
         setNotes(loaded);
+        setNetworkError(false);
       })
       .catch(error => {
-        console.log('Blad pobierania notatek z API:', error);
+        console.log('Network error loading notes:', error);
         setNotes([]);
+        setNetworkError(true);
       });
   }, []);
 
@@ -38,7 +42,7 @@ function App() {
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
         );
         if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-          Alert.alert('Blad', 'Brak uprawnien do lokalizacji');
+          Alert.alert('Error', 'Location permission denied');
           setLoading(false);
           return;
         }
@@ -50,39 +54,62 @@ function App() {
             lon: position.coords.longitude.toFixed(6)
           });
           setLoading(false);
-          Alert.alert('Sukces', 'Lokalizacja pobrana');
+          Alert.alert('Success', 'Location retrieved');
         },
         error => {
-          Alert.alert('Blad', error.message);
+          Alert.alert('Error', error.message);
           setLoading(false);
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
       );
     } catch (err) {
-      Alert.alert('Blad', 'Nie udalo sie pobrac lokalizacji');
+      Alert.alert('Error', 'Failed to get location');
       setLoading(false);
     }
   };
 
   const saveNote = () => {
-    const newNote = {
-      id: Date.now(),
-      title: title,
-      description: description,
-      date: new Date().toLocaleDateString(),
-      location: location
-    };
-    setNotes([...notes, newNote]);
+    if (editingNote) {
+      const updated = notes.map(note =>
+        note.id === editingNote.id
+          ? { ...note, title: title, description: description, location: location }
+          : note
+      );
+      setNotes(updated);
+      setEditingNote(null);
+    } else {
+      const newNote = {
+        id: Date.now(),
+        title: title,
+        description: description,
+        date: new Date().toLocaleDateString(),
+        location: location
+      };
+      setNotes([...notes, newNote]);
+    }
     setTitle('');
     setDescription('');
     setLocation(null);
     setScreen('list');
   };
 
+  const startEdit = (note) => {
+    setEditingNote(note);
+    setTitle(note.title);
+    setDescription(note.description);
+    setLocation(note.location);
+    setScreen('add');
+  };
+
   if (screen === 'list') {
     return (
       <View style={styles.container}>
-        <Text style={styles.header}>Lista notatek</Text>
+        <Text style={styles.header}>Notes List</Text>
+        {networkError && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>Network error: Unable to load notes from server</Text>
+          </View>
+        )}
         <FlatList
           data={notes}
           keyExtractor={item => item.id.toString()}
@@ -93,6 +120,9 @@ function App() {
                 setSelectedNote(item);
                 setScreen('details');
               }}
+              accessible={true}
+              accessibilityLabel={`Note: ${item.title}`}
+              accessibilityHint="Tap to view note details"
             >
               <Text style={styles.noteTitle}>{item.title}</Text>
               <View style={styles.noteRow}>
@@ -102,8 +132,20 @@ function App() {
             </TouchableOpacity>
           )}
         />
-        <TouchableOpacity style={styles.button} onPress={() => setScreen('add')}>
-          <Text style={styles.buttonText}>Dodaj notatke</Text>
+        <TouchableOpacity
+          style={styles.button}
+          onPress={() => {
+            setEditingNote(null);
+            setTitle('');
+            setDescription('');
+            setLocation(null);
+            setScreen('add');
+          }}
+          accessible={true}
+          accessibilityLabel="Add note"
+          accessibilityHint="Tap to create a new note"
+        >
+          <Text style={styles.buttonText}>Add Note</Text>
         </TouchableOpacity>
       </View>
     );
@@ -112,19 +154,35 @@ function App() {
   if (screen === 'details') {
     return (
       <View style={styles.container}>
-        <Text style={styles.header}>Szczegoly notatki</Text>
+        <Text style={styles.header}>Note Details</Text>
         <View style={styles.detailsBox}>
           <Text style={styles.noteTitle}>{selectedNote.title}</Text>
           <Text style={styles.detailsText}>{selectedNote.description}</Text>
-          <Text style={styles.detailsDate}>Data: {selectedNote.date}</Text>
+          <Text style={styles.detailsDate}>Date: {selectedNote.date}</Text>
           {selectedNote.location && (
             <Text style={styles.detailsLocation}>
-              Lokalizacja: {selectedNote.location.lat}, {selectedNote.location.lon}
+              Location: {selectedNote.location.lat}, {selectedNote.location.lon}
             </Text>
           )}
         </View>
-        <TouchableOpacity style={styles.button} onPress={() => setScreen('list')}>
-          <Text style={styles.buttonText}>Wroc</Text>
+        <TouchableOpacity
+          style={[styles.button, styles.editButton]}
+          onPress={() => startEdit(selectedNote)}
+          accessible={true}
+          accessibilityLabel="Edit note"
+          accessibilityHint="Tap to edit this note"
+        >
+          <Text style={styles.buttonText}>Edit</Text>
+        </TouchableOpacity>
+        <View style={styles.spacer} />
+        <TouchableOpacity
+          style={styles.button}
+          onPress={() => setScreen('list')}
+          accessible={true}
+          accessibilityLabel="Back to list"
+          accessibilityHint="Tap to return to notes list"
+        >
+          <Text style={styles.buttonText}>Back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -133,43 +191,70 @@ function App() {
   if (screen === 'add') {
     return (
       <View style={styles.container}>
-        <Text style={styles.header}>Dodaj notatke</Text>
+        <Text style={styles.header}>{editingNote ? 'Edit Note' : 'Add Note'}</Text>
         <TextInput
           style={styles.input}
-          placeholder="Tytul"
+          placeholder="Title"
           value={title}
           onChangeText={setTitle}
+          accessible={true}
+          accessibilityLabel="Note title"
+          accessibilityHint="Enter note title"
         />
         <TextInput
           style={styles.input}
-          placeholder="Opis"
+          placeholder="Description"
           value={description}
           onChangeText={setDescription}
           multiline
+          accessible={true}
+          accessibilityLabel="Note description"
+          accessibilityHint="Enter note description"
         />
         <TouchableOpacity
           style={[styles.button, styles.locationButton]}
           onPress={getLocation}
           disabled={loading}
+          accessible={true}
+          accessibilityLabel="Get location"
+          accessibilityHint="Tap to retrieve GPS location"
         >
           <Text style={styles.buttonText}>
-            {loading ? 'Pobieranie...' : 'Pobierz lokalizacje'}
+            {loading ? 'Loading...' : 'Get Location'}
           </Text>
         </TouchableOpacity>
         {location && (
           <View style={styles.locationBox}>
             <Text style={styles.locationText}>
-              Lokalizacja: {location.lat}, {location.lon}
+              Location: {location.lat}, {location.lon}
             </Text>
           </View>
         )}
         <View style={styles.spacer} />
-        <TouchableOpacity style={styles.button} onPress={saveNote}>
-          <Text style={styles.buttonText}>Zapisz</Text>
+        <TouchableOpacity
+          style={styles.button}
+          onPress={saveNote}
+          accessible={true}
+          accessibilityLabel="Save note"
+          accessibilityHint="Tap to save note"
+        >
+          <Text style={styles.buttonText}>Save</Text>
         </TouchableOpacity>
         <View style={styles.spacer} />
-        <TouchableOpacity style={[styles.button, styles.cancelButton]} onPress={() => setScreen('list')}>
-          <Text style={styles.buttonText}>Anuluj</Text>
+        <TouchableOpacity
+          style={[styles.button, styles.cancelButton]}
+          onPress={() => {
+            setEditingNote(null);
+            setTitle('');
+            setDescription('');
+            setLocation(null);
+            setScreen('list');
+          }}
+          accessible={true}
+          accessibilityLabel="Cancel"
+          accessibilityHint="Tap to cancel and return to list"
+        >
+          <Text style={styles.buttonText}>Cancel</Text>
         </TouchableOpacity>
       </View>
     );
@@ -253,6 +338,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF9800',
     marginBottom: 10
   },
+  editButton: {
+    backgroundColor: '#9C27B0'
+  },
   cancelButton: {
     backgroundColor: '#f44336'
   },
@@ -295,6 +383,19 @@ const styles = StyleSheet.create({
   locationText: {
     fontSize: 14,
     color: '#2e7d32',
+    fontWeight: 'bold'
+  },
+  errorBox: {
+    backgroundColor: '#ffebee',
+    padding: 15,
+    borderRadius: 8,
+    marginBottom: 15,
+    borderLeftWidth: 4,
+    borderLeftColor: '#f44336'
+  },
+  errorText: {
+    fontSize: 14,
+    color: '#c62828',
     fontWeight: 'bold'
   }
 });
