@@ -50,21 +50,27 @@ PRZETESTOWANO W EMULATORZE ANDROID (ANDROID STUDIO)
 ## Zrzuty ekranu: 
 
 - Lista notes
+  
 ![img.png](img.png)
 
 - Szczegóły note
+  
 ![img_1.png](img_1.png)
 
 - Edytowanie note
+  
 ![img_2.png](img_2.png)
 
 - Dodawanie note z lokalizacją
+  
 ![img_4.png](img_4.png)
 
 - Pobranie lokalizacji
+  
 ![img_3.png](img_3.png)
 
 - Po dodaniu
+  
 ![img_5.png](img_5.png)
 
 - Brak internetu
